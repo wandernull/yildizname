@@ -1359,7 +1359,7 @@ async function handleShare(btn) {
 // the modal; the server uses READING_PRICE_TRY from wrangler.toml for the
 // actual charge amount. If you change the price, update wrangler.toml AND
 // this constant AND public/sss.html.
-const PRICE_LABEL = "349,99 ₺";
+const PRICE_LABEL = "199 ₺";
 
 // Shared button label used by both the inline payment blocks and the
 // modal CTA. Same wording on purpose — clicking the inline button opens
@@ -1375,8 +1375,8 @@ const LISTEN_IDLE = "▶ Baştan Sona Dinle";
 const LISTEN_PLAYING = "⏸ Sesi Durdur";
 
 // List price for GA4 begin_checkout's `value` (single-tier pricing; keep in
-// sync with READING_PRICE_TRY in wrangler.toml and the "349,99 ₺" labels).
-const UNLOCK_LIST_PRICE_TRY = 349.99;
+// sync with READING_PRICE_TRY in wrangler.toml and the "199 ₺" labels).
+const UNLOCK_LIST_PRICE_TRY = 199;
 
 // Fire-and-forget GA4 event. window.gtag is always defined (inline <head>
 // snippet) but only reaches Google on prod / ga4_debug, and stays silent
@@ -1706,7 +1706,7 @@ function makeUnlockCard() {
   card.className = "unlock-card";
   card.innerHTML = `
     <h3 class="unlock-card-title">Kaderinin tamamını aç</h3>
-    <p class="unlock-card-price">349,99 ₺</p>
+    <p class="unlock-card-price">199 ₺</p>
     <ul class="unlock-features">
       <li>Dokuz bölüm daha</li>
       <li>Müneccim sesiyle baştan sona sesli okuma</li>

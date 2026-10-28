@@ -531,7 +531,7 @@ app.post("/api/unlock", async (c) => {
   }
 
   const amountKurus = Math.round(
-    Number(c.env.READING_PRICE_TRY ?? "349.99") * 100,
+    Number(c.env.READING_PRICE_TRY ?? "199") * 100,
   );
   const origin = new URL(c.req.url).origin;
 

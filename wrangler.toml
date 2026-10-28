@@ -42,12 +42,15 @@ migrations_dir = "migrations"
 # put` for production, and via `.dev.vars` for local dev.
 [vars]
 # Single-tier price for the full reading (text + audio bundled). Dot-decimal
-# for Number() parsing on the server; UI strings render this as "349,99 ₺"
-# with the Turkish comma convention. If you change this value, also update
-# the literal "349,99 ₺" in public/js/views.js (makePaymentBlock label +
-# the unlock modal price element), UNLOCK_LIST_PRICE_TRY in views.js (GA4
-# begin_checkout value) and public/sss.html.
-READING_PRICE_TRY = "349.99"
+# for Number() parsing on the server; UI strings render this as "199 ₺".
+# If you change this value, also update the literal price in
+# public/js/views.js (PRICE_LABEL + the unlock card), public/index.html
+# (unlock modal price), UNLOCK_LIST_PRICE_TRY in views.js (GA4
+# begin_checkout value), public/sss.html and public/kosullar.html —
+# AND bump "Son güncelleme" in kosullar.html + the <lastmod> of /kosullar
+# and /sss in public/sitemap.xml (the price is a legal term).
+# 2026-10-28: 349.99 → 199 (price test; see PROJECT_PLAN decisions log).
+READING_PRICE_TRY = "199"
 # Stock ElevenLabs voice — deep male, decent Turkish. Swap by changing this
 # constant; nothing else needs to move. Will be replaced with a cloned
 # müneccim voice in Phase 2 once paying customers validate the bet.

@@ -126,7 +126,7 @@ export async function createCheckoutSession(
   args: {
     readingId: string;
     origin: string; // e.g. "https://yildizna.me" or "http://localhost:8787"
-    amountKurus: number; // 34999 for 349,99 ₺
+    amountKurus: number; // e.g. 19900 for 199 ₺ (from READING_PRICE_TRY)
     customerId: string; // pre-created via createStripeCustomer — sets invoice locale
   },
 ): Promise<CheckoutSessionResult> {
@@ -174,7 +174,7 @@ export async function createCheckoutSession(
     PRODUCT_DESCRIPTION,
   );
   params.append("line_items[0][price_data][product_data][tax_code]", TAX_CODE);
-  // Inclusive = the 349,99 ₺ shown to the customer already contains any
+  // Inclusive = the price shown to the customer already contains any
   // applicable VAT. Stripe Tax (if enabled at the account level) carves
   // the VAT portion out of that amount.
   params.append("line_items[0][price_data][tax_behavior]", "inclusive");
