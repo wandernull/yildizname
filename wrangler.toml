@@ -56,6 +56,12 @@ READING_PRICE_TRY = "199"
 # müneccim voice in Phase 2 once paying customers validate the bet.
 ELEVENLABS_VOICE_ID = "J17lijyP1BHYcM7ld0Rg"
 ELEVENLABS_MODEL_ID = "eleven_multilingual_v2"
+# Cloudflare Access (Zero Trust) for /admin* and /api/admin*: Access app
+# "yildizname admin" (one-time PIN, reusable "Admins" policy) on yildizna.me,
+# www and workers.dev. The Worker re-verifies the Access JWT against these
+# (src/lib/access.ts); the allowed emails are the ADMIN_EMAILS secret.
+ACCESS_TEAM_DOMAIN = "twilight-surf-1e57.cloudflareaccess.com"
+ACCESS_AUD = "bdb79adea408a73f85399de710e71f2b0fcb3003411b476a0ef67f376637591b"
 
 # TTS audio cache — R2 bucket with a 15-day lifecycle rule (set out-of-band
 # via `wrangler r2 bucket lifecycle add yildizname-tts --name expire-15d

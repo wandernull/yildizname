@@ -23,6 +23,7 @@ import {
   submitFeedback,
 } from "./lib/db";
 import { generateYildizname, LLM_MODEL, safeHookLine } from "./lib/llm";
+import { adminEmailFor } from "./lib/access";
 import {
   CONCEPTION_HOOK,
   isConceptionQuestion,
@@ -114,6 +115,22 @@ app.use(async (c, next) => {
     return c.redirect(url.toString(), 301);
   }
   return next();
+});
+
+// ----- admin guard: Cloudflare Access ---------------------------------------
+// Every /admin* page and /api/admin* action needs a valid Cloudflare Access
+// JWT for an email in ADMIN_EMAILS (src/lib/access.ts). Registered before
+// any route so no admin handler can run unguarded. Fails closed with 403.
+app.use(async (c, next) => {
+  const path = new URL(c.req.url).pathname;
+  const isAdmin =
+    path === "/admin" || path.startsWith("/admin/") || path.startsWith("/api/admin/");
+  if (!isAdmin) return next();
+  const email = await adminEmailFor(c.req.header("cf-access-jwt-assertion"), c.env);
+  if (!email) return c.text("Erişim yok.", 403);
+  await next();
+  c.header("Cache-Control", "no-store");
+  c.header("X-Robots-Tag", "noindex, nofollow");
 });
 
 // ----- input validation -----------------------------------------------------
@@ -872,55 +889,11 @@ for (const [from, to] of Object.entries(LEGAL_ALIASES)) {
 }
 
 // ----- /admin backoffice ---------------------------------------------------
-// HTTP Basic Auth guarded analytics dashboard. ADMIN_USER + ADMIN_PASS
-// live in Worker secrets (and .dev.vars for local). The browser pops
-// up its native credentials dialog on first request and remembers the
-// answer for the session. To "log out", close all tabs to this origin.
-//
-// Why Basic Auth: zero session code, no cookies, no KV. This is a
-// single-person admin tool; we don't need a polished login UI.
-
-function checkBasicAuth(c: { req: { header: (n: string) => string | undefined } }, env: Env): boolean {
-  // Guard: if admin credentials aren't configured, deny all access and
-  // log a warning so the operator notices. Most common cause locally:
-  // forgot to add ADMIN_USER / ADMIN_PASS to .dev.vars. In production
-  // this means `wrangler secret put ADMIN_USER` / `ADMIN_PASS` wasn't run.
-  if (!env.ADMIN_USER || !env.ADMIN_PASS) {
-    console.warn("[admin] ADMIN_USER or ADMIN_PASS not set — denying /admin access");
-    return false;
-  }
-  const header = c.req.header("authorization");
-  if (!header || !header.toLowerCase().startsWith("basic ")) return false;
-  let decoded: string;
-  try {
-    decoded = atob(header.slice(6).trim());
-  } catch {
-    return false;
-  }
-  const idx = decoded.indexOf(":");
-  if (idx < 0) return false;
-  const user = decoded.slice(0, idx);
-  const pass = decoded.slice(idx + 1);
-  // Constant-time compare to deter timing-based password discovery.
-  // The credentials are short enough that the practical risk is low
-  // but it's three extra lines; cheap.
-  if (user.length !== env.ADMIN_USER.length || pass.length !== env.ADMIN_PASS.length) {
-    return false;
-  }
-  let diff = 0;
-  for (let i = 0; i < user.length; i++) diff |= user.charCodeAt(i) ^ env.ADMIN_USER.charCodeAt(i);
-  for (let i = 0; i < pass.length; i++) diff |= pass.charCodeAt(i) ^ env.ADMIN_PASS.charCodeAt(i);
-  return diff === 0;
-}
-
-function unauthorized(): Response {
-  return new Response("Unauthorized", {
-    status: 401,
-    headers: {
-      "WWW-Authenticate": 'Basic realm="yildizna.me admin", charset="UTF-8"',
-    },
-  });
-}
+// Server-rendered analytics/ops dashboard. Login is Cloudflare Access
+// (one-time PIN to an allowed email); the guard middleware registered
+// near the top of this file (see src/lib/access.ts) re-verifies the
+// Access JWT and the ADMIN_EMAILS allowlist for every /admin* and
+// /api/admin* request.
 
 // Tiny HTML escape — sufficient for the four reserved chars that could
 // break out of attribute values or text content. We're rendering names,
@@ -1118,7 +1091,7 @@ function renderAdminShell(
   <title>yıldızna.me admin</title>
   <!-- Auto-mute GA4 on this browser. Any /admin visit sets the
        localStorage.ga4_admin flag that every public-page GA4 snippet
-       checks. One Basic Auth login = this browser never pollutes
+       checks. One admin login = this browser never pollutes
        funnel/conversion analytics again (incl. okuma links you open
        from the admin tables for debugging). To verify real GA4 firing,
        use a different browser or incognito (clearing the flag manually
@@ -2058,7 +2031,6 @@ function ynGenerateEmail(promoId, btn) {
 }
 
 app.get("/admin", async (c) => {
-  if (!checkBasicAuth(c, c.env)) return unauthorized();
   const [readings, costs] = await Promise.all([
     listReadingsForAdmin(c.env.DB),
     getCostTotalsByReading(c.env.DB),
@@ -2067,7 +2039,6 @@ app.get("/admin", async (c) => {
 });
 
 app.get("/admin/ratings", async (c) => {
-  if (!checkBasicAuth(c, c.env)) return unauthorized();
   const [feedbackReadings, paidCount] = await Promise.all([
     listReadingsWithFeedback(c.env.DB),
     countPaidReadings(c.env.DB),
@@ -2079,7 +2050,6 @@ app.get("/admin/ratings", async (c) => {
 
 // Ops page: look up a reading by id and (if paid) reset its payment.
 app.get("/admin/ops", async (c) => {
-  if (!checkBasicAuth(c, c.env)) return unauthorized();
   const lookupId = c.req.query("id") ?? "";
   const resetDone = c.req.query("reset") === "1";
   const emailSynced = c.req.query("email") ?? null;
@@ -2134,7 +2104,6 @@ app.get("/admin/ops", async (c) => {
 
 // Credits tab: vendor allowance/balance pointers + spend + unit economics.
 app.get("/admin/credits", async (c) => {
-  if (!checkBasicAuth(c, c.env)) return unauthorized();
   const [el, avgPaidListen, d7, d30, all, firstCostAt, fx, readings, costs] =
     await Promise.all([
       fetchElevenLabsAccount(c.env),
@@ -2180,7 +2149,6 @@ app.get("/admin/credits", async (c) => {
 // payment-day FX) for a paid reading — new payments capture this in the
 // webhook; this covers older ones and webhook-time misses.
 app.post("/api/admin/sync-costs/:id", async (c) => {
-  if (!checkBasicAuth(c, c.env)) return unauthorized();
   const id = c.req.param("id");
   const reading = await getReading(c.env.DB, id);
   let ok = "0";
@@ -2207,10 +2175,9 @@ app.post("/api/admin/sync-costs/:id", async (c) => {
 });
 
 // Reset a reading's payment (admin-only). Form-POSTed from the Ops page.
-// Basic-auth protected like the rest of /admin. PRG: redirect back to the
+// Access-protected like the rest of /admin. PRG: redirect back to the
 // Ops page so a refresh doesn't re-submit. Does NOT refund on Stripe.
 app.post("/api/admin/reset-payment/:id", async (c) => {
-  if (!checkBasicAuth(c, c.env)) return unauthorized();
   const id = c.req.param("id");
   await resetPaymentForAdmin(c.env.DB, id);
   console.log("[admin] payment reset", { id });
@@ -2220,7 +2187,6 @@ app.post("/api/admin/reset-payment/:id", async (c) => {
 // Backfill a reading's customer email from its stored Stripe session.
 // (New payments capture it at webhook time; this is for older readings.)
 app.post("/api/admin/sync-email/:id", async (c) => {
-  if (!checkBasicAuth(c, c.env)) return unauthorized();
   const id = c.req.param("id");
   const reading = await getReading(c.env.DB, id);
   let synced = "0";
@@ -2244,7 +2210,6 @@ app.post("/api/admin/sync-email/:id", async (c) => {
 // persists it, redirects back showing the new code.
 const PROMO_EXPIRY_DAYS = 30;
 app.post("/api/admin/generate-promo/:id", async (c) => {
-  if (!checkBasicAuth(c, c.env)) return unauthorized();
   const id = c.req.param("id");
   const reading = await getReading(c.env.DB, id);
   if (!reading) {
@@ -2290,7 +2255,6 @@ app.post("/api/admin/generate-promo/:id", async (c) => {
 // top. Standalone (not tied to a reading), but carries an optional `id`
 // through so the PRG redirect keeps the current reading in view.
 app.post("/api/admin/test-email", async (c) => {
-  if (!checkBasicAuth(c, c.env)) return unauthorized();
   const body = await c.req
     .parseBody()
     .catch(() => ({}) as Record<string, unknown>);
@@ -2336,7 +2300,6 @@ app.post("/api/admin/test-email", async (c) => {
 // destek@yildizna.me, records the send (sent_at/sent_to), PRG back to the
 // reading. Re-sending is allowed (button reads "Tekrar gönder").
 app.post("/api/admin/send-promo/:promoId", async (c) => {
-  if (!checkBasicAuth(c, c.env)) return unauthorized();
   const promoId = c.req.param("promoId");
   const promo = await getPromo(c.env.DB, promoId);
   if (!promo) return c.redirect(`/admin/ops?promo_sent=0`, 303);
@@ -2382,7 +2345,6 @@ app.post("/api/admin/send-promo/:promoId", async (c) => {
 // (rating + comment). Returns { subject, body } JSON; the frontend fills
 // the compose form with it. The operator still edits + clicks Gönder.
 app.post("/api/admin/generate-email/:promoId", async (c) => {
-  if (!checkBasicAuth(c, c.env)) return unauthorized();
   const promoId = c.req.param("promoId");
   const promo = await getPromo(c.env.DB, promoId);
   if (!promo) return c.json({ error: "promo not found" }, 404);

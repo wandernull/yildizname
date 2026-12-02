@@ -236,11 +236,16 @@ export interface Env {
   READING_PRICE_TRY: string;
   STRIPE_SECRET_KEY: string;
   STRIPE_WEBHOOK_SECRET: string;
-  // HTTP Basic Auth credentials for the /admin backoffice. Set via
-  // `npx wrangler secret put ADMIN_USER` and `npx wrangler secret put
-  // ADMIN_PASS`. Locally, put them in .dev.vars.
-  ADMIN_USER: string;
-  ADMIN_PASS: string;
+  // /admin login = Cloudflare Access (see src/lib/access.ts).
+  // ACCESS_TEAM_DOMAIN + ACCESS_AUD are plain vars in wrangler.toml.
+  // ADMIN_EMAILS ("a@x.com,b@y.com", must match the Access "Admins"
+  // policy) is a secret: `npx wrangler secret put ADMIN_EMAILS`; locally
+  // in .dev.vars. ENVIRONMENT="local" exists only in .dev.vars and skips
+  // the JWT check (no Access in front of wrangler dev).
+  ACCESS_TEAM_DOMAIN: string;
+  ACCESS_AUD: string;
+  ADMIN_EMAILS?: string;
+  ENVIRONMENT?: string;
   // Resend API key for outbound email sent AS destek@yildizna.me (promo /
   // win-back codes from the admin Ops page). Set via `npx wrangler secret
   // put RESEND_API_KEY`; locally in .dev.vars. Inbound destek@ routes

@@ -11,7 +11,7 @@ A Turkish mystical astrology web app: an Ottoman astronomer (müneccim) style bi
 Turkish-speaking adults (~25–55) curious about mysticism, family-name and birth-based readings, and willing to pay a small premium for a personalized, beautifully presented experience. Mobile-first — most traffic is expected from Instagram / TikTok referrals.
 
 ## Architecture
-Single-component web project. The project folder *is* the app folder (no `-api` / `-app` split). One Cloudflare Worker serves both the JSON API (`/api/*`) and the vanilla HTML/CSS/JS frontend (`/`, `/form`, `/loading`, `/okuma/:id`) through the Workers Assets binding. The frontend is a single SPA shell driven by the History API — no frontend framework, no build step. There is also a server-rendered, Basic-Auth-protected backoffice at `/admin`, `/admin/ratings`, and `/admin/ops`.
+Single-component web project. The project folder *is* the app folder (no `-api` / `-app` split). One Cloudflare Worker serves both the JSON API (`/api/*`) and the vanilla HTML/CSS/JS frontend (`/`, `/form`, `/loading`, `/okuma/:id`) through the Workers Assets binding. The frontend is a single SPA shell driven by the History API — no frontend framework, no build step. There is also a server-rendered backoffice at `/admin`, `/admin/ratings`, `/admin/ops` and `/admin/credits`, behind Cloudflare Access.
 
 Production lives on the apex **https://yildizna.me**. `www.yildizna.me` is also attached as a Worker Custom Domain, but Hono middleware in `src/index.ts` 301s any `www.*` request to the apex with path + query preserved, so the canonical hostname is the bare apex. The `*.workers.dev` URL still resolves as well.
 
@@ -51,7 +51,7 @@ API:
 - `POST /api/track/:id` — idempotent funnel flags (scrolled_past_free, listened_free/locked/chain, clicked_unlock, viewed/clicked_feedback_cta) + `opened_unlock` (counted, not idempotent) + `exit_hook_seen` / `exit_hook_clicked` (idempotent, first-hit timestamps). Body `{event, source?}`; `source` ∈ `devamini_oku | unlock_card | action_bar | exit_hook` tags the unlock events with the entry point. All three entry points open the same price modal; `opened_unlock` fires on open ("saw the price"), `clicked_unlock` on the modal's go-to-Stripe CTA ("went to payment")
 - `POST /api/feedback/:id` — paid-only (403 if locked); `{ rating 1-5 required, text? }`; first-submission-wins
 
-Admin (HTTP Basic Auth via `ADMIN_USER`/`ADMIN_PASS`):
+Admin (Cloudflare Access: Zero Trust app "yildizname admin", one-time PIN, reusable "Admins" policy, on `/admin` + `/api/admin` for yildizna.me, www and workers.dev; the Worker middleware in `src/index.ts` re-verifies the `Cf-Access-Jwt-Assertion` JWT against `ACCESS_TEAM_DOMAIN`/`ACCESS_AUD` and the `ADMIN_EMAILS` allowlist via `src/lib/access.ts`, fails closed with 403; `ENVIRONMENT="local"` in `.dev.vars` skips the JWT check and acts as the first admin email):
 - `GET /admin` — funnel analytics table (+ per-reading cost/margin) · `GET /admin/ratings` — feedback/ratings · `GET /admin/ops` — ops (reset-payment + email sync + promo generation + cost ledger) · `GET /admin/credits` — vendor credits + spend + unit economics
 - `POST /api/admin/reset-payment/:id` — clears unlocked + Stripe metadata + feedback (no Stripe refund); PRG redirect
 - `POST /api/admin/sync-email/:id` — backfills `customer_email` from the Stripe session; PRG redirect
@@ -87,11 +87,11 @@ Worker secrets (prod via `wrangler secret put`, local via `.dev.vars`) — 8 set
 - `ELEVENLABS_API_KEY` — TTS
 - `STRIPE_SECRET_KEY` — **live** `sk_live_…` (rotated before go-live)
 - `STRIPE_WEBHOOK_SECRET` — `whsec_…` from the prod webhook endpoint
-- `ADMIN_USER` + `ADMIN_PASS` — HTTP Basic Auth for `/admin*`
+- `ADMIN_EMAILS` — comma-separated emails allowed into `/admin*` (must match the Access "Admins" policy)
 - `RESEND_API_KEY` — outbound email via Resend
 - `ELEVENLABS_ADMIN_KEY` — read-only ElevenLabs key, `user_read` permission only, for `/admin/credits`. Same ElevenLabs account as `ELEVENLABS_API_KEY` (verified 2026-10-04 by a calibration synth)
 
-Non-secret config lives in `wrangler.toml` `[vars]`: `READING_PRICE_TRY`, `ELEVENLABS_VOICE_ID`, `ELEVENLABS_MODEL_ID`.
+Non-secret config lives in `wrangler.toml` `[vars]`: `READING_PRICE_TRY`, `ELEVENLABS_VOICE_ID`, `ELEVENLABS_MODEL_ID`, `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`.
 
 Test mode (local `.dev.vars`) uses `sk_test_…` + a `stripe listen` whsec.
 
